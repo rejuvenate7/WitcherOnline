@@ -18,6 +18,7 @@
 #include "pugixml\pugixml.hpp"
 
 #define ASIO_STANDALONE
+#include "script.h"
 #include <asio.hpp>
 
 namespace fs = std::filesystem;
@@ -979,6 +980,8 @@ static void connectServer()
 
 static void initScript()
 {
+	// activateConsole();
+
 	fs::path baseDir = getExecutablePath();
 	fs::path woDir = baseDir / "WitcherOnline";
 

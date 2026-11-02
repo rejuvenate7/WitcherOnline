@@ -105,19 +105,13 @@ namespace wo_native
 
 	static std::string NarrowPayload(const WNB_String &text)
 	{
-		std::string out;
-		if (!text.data)
-			return out;
+		if (!text.data || text.size <= 1)
+			return {};
 
-		const uint32_t length = LogicalLength(text);
-		out.reserve(length);
-
-		for (uint32_t i = 0; i < length; ++i)
-		{
-			const wchar_t c = text.data[i];
-			out += (c < 256) ? static_cast<char>(c) : '?';
-		}
-		return out;
+		// Remastered WitcherScript strings are UTF-8 byte strings.
+		// WNB_String::size includes the terminating null byte.
+		const char *bytes = reinterpret_cast<const char *>(text.data);
+		return std::string(bytes, bytes + (text.size - 1));
 	}
 
 	static bool ReturnString(void *frame, void *result, const std::string &text)
