@@ -61,8 +61,8 @@ namespace wo_native
 
 	static std::mutex g_queueMutex;
 	static std::deque<std::string> g_outbound;
-	static std::array<std::string, 5> g_outboundRealtime;
-	static std::array<bool, 5> g_outboundRealtimePending{};
+	static std::array<std::string, 6> g_outboundRealtime;
+	static std::array<bool, 6> g_outboundRealtimePending{};
 	static size_t g_outboundRealtimeCursor = 0;
 	static std::list<InboundMessage> g_inbound;
 	static std::unordered_map<unsigned long long, std::list<InboundMessage>::iterator> g_inboundReplaceable;
@@ -75,7 +75,7 @@ namespace wo_native
 
 	static bool IsReplaceableInbound(InboundOpcode opcode)
 	{
-		return opcode == InboundOpcode::Move || opcode == InboundOpcode::Update1 || opcode == InboundOpcode::Update2 || opcode == InboundOpcode::Update3 || opcode == InboundOpcode::Update4;
+		return opcode == InboundOpcode::Move || opcode == InboundOpcode::Update1 || opcode == InboundOpcode::Update2 || opcode == InboundOpcode::Update3 || opcode == InboundOpcode::Update4 || opcode == InboundOpcode::Update5;
 	}
 
 	static unsigned long long InboundKey(const InboundMessage &message)
@@ -95,6 +95,9 @@ namespace wo_native
 			return 3;
 		if (payload.rfind("wo4 ", 0) == 0)
 			return 4;
+		if (payload.rfind("wo5 ", 0) == 0)
+			return 5;
+		// wo6 is an event stream: keep every message in the FIFO.
 		return -1;
 	}
 
@@ -146,16 +149,17 @@ namespace wo_native
 			return true;
 		}
 
-		for (size_t checked = 0; checked < 4; ++checked)
+		constexpr size_t stateSlots = g_outboundRealtime.size() - 1;
+		for (size_t checked = 0; checked < stateSlots; ++checked)
 		{
-			const size_t slot = 1 + ((g_outboundRealtimeCursor + checked) % 4);
+			const size_t slot = 1 + ((g_outboundRealtimeCursor + checked) % stateSlots);
 			if (!g_outboundRealtimePending[slot])
 				continue;
 
 			payload = std::move(g_outboundRealtime[slot]);
 			g_outboundRealtime[slot].clear();
 			g_outboundRealtimePending[slot] = false;
-			g_outboundRealtimeCursor = (slot - 1 + 1) % 4;
+			g_outboundRealtimeCursor = slot % stateSlots;
 			return true;
 		}
 
@@ -270,12 +274,16 @@ namespace wo_native
 	static constexpr ULONGLONG kWoGather2IntervalMs = 500;
 	static constexpr ULONGLONG kWoGather3IntervalMs = 100;
 	static constexpr ULONGLONG kWoGather4IntervalMs = 50;
+	static constexpr ULONGLONG kWoGather5IntervalMs = 100;
+	static constexpr ULONGLONG kWoGather6IntervalMs = 20;
 
 	static ULONGLONG g_woNextTransportMs = 0;
 	static ULONGLONG g_woNextGather1Ms = 0;
 	static ULONGLONG g_woNextGather2Ms = 0;
 	static ULONGLONG g_woNextGather3Ms = 0;
 	static ULONGLONG g_woNextGather4Ms = 0;
+	static ULONGLONG g_woNextGather5Ms = 0;
+	static ULONGLONG g_woNextGather6Ms = 0;
 	static bool g_woTickWasConnected = false;
 
 	static void ResetWoTickSchedule()
@@ -285,6 +293,8 @@ namespace wo_native
 		g_woNextGather2Ms = 0;
 		g_woNextGather3Ms = 0;
 		g_woNextGather4Ms = 0;
+		g_woNextGather5Ms = 0;
+		g_woNextGather6Ms = 0;
 	}
 
 	static bool WoTickDue(ULONGLONG now, ULONGLONG &next, ULONGLONG interval)
@@ -343,6 +353,10 @@ namespace wo_native
 				mask += 8;
 			if (WoTickDue(now, g_woNextGather4Ms, kWoGather4IntervalMs))
 				mask += 16;
+			if (WoTickDue(now, g_woNextGather5Ms, kWoGather5IntervalMs))
+				mask += 32;
+			if (WoTickDue(now, g_woNextGather6Ms, kWoGather6IntervalMs))
+				mask += 64;
 		}
 
 		WNB_ReturnInt(frame, result, mask);

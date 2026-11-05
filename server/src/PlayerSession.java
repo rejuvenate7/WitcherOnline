@@ -14,6 +14,7 @@ public class PlayerSession
     public volatile List<String> update2BFields = Collections.emptyList();
     public volatile List<String> update3Fields = Collections.emptyList();
     public volatile List<String> update4Fields = Collections.emptyList();
+    public volatile List<String> update5Fields = Collections.emptyList();
 
     public PlayerSession(int playerId, String username, ClientEndpoint endpoint, long lastSeen)
     {

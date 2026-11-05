@@ -34,6 +34,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class WitcherServer
 {
     private static final Map<String, PlayerSession> players = new ConcurrentHashMap<>();
+    // Match r_RemotePlayer.isInRange(): same area and 2D distance strictly below 100.
+    private static final double NEARBY_RADIUS_SQUARED = 100.0 * 100.0;
+    // One full distant snapshot per ten existing 100 ms broadcast passes (~1 second).
+    private static final int DISTANT_UPDATE_TICKS = 10;
+    private static final Map<PlayerSession, List<ClientEndpoint>> nearbyRecipients = new ConcurrentHashMap<>();
+
     private static final Set<String> bannedIps = ConcurrentHashMap.newKeySet();
     private static final Set<String> whitelistedIps = ConcurrentHashMap.newKeySet();
     private static final Map<String, UsernameReservation> reservedUsernames = new ConcurrentHashMap<>();
@@ -498,7 +504,9 @@ public class WitcherServer
                 || "UPDATE2A".equals(opcode)
                 || "UPDATE2B".equals(opcode)
                 || "UPDATE3".equals(opcode)
-                || "UPDATE4".equals(opcode);
+                || "UPDATE4".equals(opcode)
+                || "UPDATE5".equals(opcode)
+                || "UPDATE6".equals(opcode);
     }
 
     private static boolean isInteger(String value)
@@ -720,8 +728,28 @@ public class WitcherServer
                 return;
             }
 
-            int sent = broadcastChunk(socket, snapshotRecipients(), current, "MOVE", frozenFields);
+            // Nearby lists are refreshed by the existing 100 ms broadcast loop.
+            // Distant locations still arrive in their slower UPDATE1 snapshots.
+            int sent = broadcastChunk(socket,
+                    nearbyRecipients.getOrDefault(current, Collections.singletonList(current.endpoint)),
+                    current, "MOVE", frozenFields);
             totalPacketsSent.addAndGet(sent);
+            return;
+        }
+
+        if ("UPDATE6".equals(opcode))
+        {
+            // Events bypass the 100 ms snapshot broadcast and are never cached.
+            if (frozenFields.size() != 3)
+            {
+                return;
+            }
+            PlayerSession target = players.get(normalizeUsernameKey(frozenFields.get(0)));
+            if (target != null && target != current)
+            {
+                int sent = broadcastChunk(socket, Collections.singletonList(target.endpoint), current, "UPDATE6", frozenFields);
+                totalPacketsSent.addAndGet(sent);
+            }
             return;
         }
 
@@ -748,6 +776,10 @@ public class WitcherServer
         else if ("UPDATE4".equals(opcode))
         {
             current.update4Fields = frozenFields;
+        }
+        else if ("UPDATE5".equals(opcode) && frozenFields.size() == 2)
+        {
+            current.update5Fields = frozenFields;
         }
     }
 
@@ -799,6 +831,7 @@ public class WitcherServer
     private static void broadcastLoop(DatagramSocket socket)
     {
         long lastHeartbeat = System.nanoTime();
+        int distantBucket = 0;
 
         while (running.get())
         {
@@ -807,16 +840,25 @@ public class WitcherServer
                 List<ClientEndpoint> recipients = snapshotRecipients();
                 int packetsSentThisTick = 0;
 
-                for (PlayerSession session : players.values())
+                List<PlayerSession> sessions = new ArrayList<>(players.values());
+                for (PlayerSession session : sessions)
                 {
-                    packetsSentThisTick += broadcastChunk(socket, recipients, session, "UPDATE1A", session.update1AFields);
-                    packetsSentThisTick += broadcastChunk(socket, recipients, session, "UPDATE1B", session.update1BFields);
-                    packetsSentThisTick += broadcastChunk(socket, recipients, session, "UPDATE2A", session.update2AFields);
-                    packetsSentThisTick += broadcastChunk(socket, recipients, session, "UPDATE2B", session.update2BFields);
-                    packetsSentThisTick += broadcastChunk(socket, recipients, session, "UPDATE3", session.update3Fields);
-                    packetsSentThisTick += broadcastChunk(socket, recipients, session, "UPDATE4", session.update4Fields);
+                    List<ClientEndpoint> nearby = snapshotNearbyRecipients(session, sessions);
+                    nearbyRecipients.put(session, nearby);
+                    // Spread distant snapshots across passes instead of sending all at once.
+                    List<ClientEndpoint> updateRecipients = Math.floorMod(session.playerId, DISTANT_UPDATE_TICKS) == distantBucket
+                            ? recipients : nearby;
+                    packetsSentThisTick += broadcastChunk(socket, updateRecipients, session, "UPDATE1A", session.update1AFields);
+                    packetsSentThisTick += broadcastChunk(socket, updateRecipients, session, "UPDATE1B", session.update1BFields);
+                    packetsSentThisTick += broadcastChunk(socket, updateRecipients, session, "UPDATE2A", session.update2AFields);
+                    packetsSentThisTick += broadcastChunk(socket, updateRecipients, session, "UPDATE2B", session.update2BFields);
+                    packetsSentThisTick += broadcastChunk(socket, updateRecipients, session, "UPDATE3", session.update3Fields);
+                    packetsSentThisTick += broadcastChunk(socket, updateRecipients, session, "UPDATE4", session.update4Fields);
+                    packetsSentThisTick += broadcastChunk(socket, updateRecipients, session, "UPDATE5", session.update5Fields);
                 }
 
+                nearbyRecipients.keySet().retainAll(sessions);
+                distantBucket = (distantBucket + 1) % DISTANT_UPDATE_TICKS;
                 totalPacketsSent.addAndGet(packetsSentThisTick);
                 totalBroadcastTicks.incrementAndGet();
                 lastBroadcastTickNanos = System.nanoTime();
@@ -855,6 +897,53 @@ public class WitcherServer
             unique.add(session.endpoint);
         }
         return new ArrayList<>(unique);
+    }
+
+    private static List<ClientEndpoint> snapshotNearbyRecipients(PlayerSession source, List<PlayerSession> sessions)
+    {
+        Set<ClientEndpoint> recipients = new HashSet<>();
+        recipients.add(source.endpoint); // Preserve the sender's existing ID/presence echo.
+        List<String> sourceFields = source.update1AFields;
+        String area = getLocation(sourceFields);
+        double x = getCoordinate(sourceFields, 2);
+        double y = getCoordinate(sourceFields, 3);
+
+        if (area.isEmpty() || !Double.isFinite(x) || !Double.isFinite(y))
+        {
+            return new ArrayList<>(recipients);
+        }
+
+        for (PlayerSession target : sessions)
+        {
+            List<String> targetFields = target.update1AFields;
+            if (target == source || !area.equals(getLocation(targetFields)))
+            {
+                continue;
+            }
+            double dx = x - getCoordinate(targetFields, 2);
+            double dy = y - getCoordinate(targetFields, 3);
+            if (dx * dx + dy * dy < NEARBY_RADIUS_SQUARED)
+            {
+                recipients.add(target.endpoint);
+            }
+        }
+        return new ArrayList<>(recipients);
+    }
+
+    private static double getCoordinate(List<String> fields, int index)
+    {
+        if (fields == null || fields.size() <= index)
+        {
+            return Double.NaN;
+        }
+        try
+        {
+            return Double.parseDouble(fields.get(index));
+        }
+        catch (NumberFormatException e)
+        {
+            return Double.NaN;
+        }
     }
 
     private static int broadcastChunk(
@@ -1196,6 +1285,7 @@ public class WitcherServer
 
         if (removed != null)
         {
+            nearbyRecipients.remove(removed);
             safeSend(socket, removed.endpoint, kickText);
         }
     }
@@ -1763,6 +1853,7 @@ public class WitcherServer
             return false;
         }
 
+        nearbyRecipients.remove(session);
         String ip = normalizeIp(session.endpoint.address.getHostAddress());
         reservedUsernames.put(usernameKey, new UsernameReservation(
                 session.username,

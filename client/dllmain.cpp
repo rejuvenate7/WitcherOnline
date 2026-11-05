@@ -619,7 +619,7 @@ static void ProcessOutbound(const std::string &payload)
 		return;
 	}
 
-	const bool scriptTransportPayload = tag == "move" || tag == "wo" || tag == "wo2" || tag == "wo3" || tag == "wo4" || tag == "presence" || tag == "presence_transition";
+	const bool scriptTransportPayload = tag == "move" || tag == "wo" || tag == "wo2" || tag == "wo3" || tag == "wo4" || tag == "wo5" || tag == "wo6" || tag == "presence" || tag == "presence_transition";
 
 	if (!scriptTransportPayload)
 		return;
@@ -638,6 +638,10 @@ static void ProcessOutbound(const std::string &payload)
 		SendCombined(payload, "UPDATE3");
 	else if (tag == "wo4")
 		SendCombined(payload, "UPDATE4");
+	else if (tag == "wo5")
+		SendCombined(payload, "UPDATE5");
+	else if (tag == "wo6")
+		SendCombined(payload, "UPDATE6");
 	else if (tag == "presence")
 		ProcessPresence(payload, now);
 	else if (tag == "presence_transition")
@@ -720,6 +724,18 @@ static void QueueUpdate4(int playerId, const std::string &playerUsername, std::v
 	wo_native::PushInbound(std::move(message));
 }
 
+static void QueuePvPUpdate(int playerId, const std::string &playerUsername, std::vector<std::string> &&fields, bool fast)
+{
+	if (playerId <= 0 || playerUsername.empty() || fields.size() != (fast ? 3u : 2u))
+		return;
+	wo_native::InboundMessage message;
+	message.opcode = fast ? wo_native::InboundOpcode::Update6 : wo_native::InboundOpcode::Update5;
+	message.playerId = playerId;
+	message.sender = playerUsername;
+	message.fields = std::move(fields);
+	wo_native::PushInbound(std::move(message));
+}
+
 static void HandleServerPacket(const std::string &msg)
 {
 	auto parts = SplitTabs(msg);
@@ -746,7 +762,7 @@ static void HandleServerPacket(const std::string &msg)
 	}
 
 	const std::string &opcode = parts[0];
-	if (opcode != "MOVE" && opcode != "UPDATE1A" && opcode != "UPDATE1B" && opcode != "UPDATE2A" && opcode != "UPDATE2B" && opcode != "UPDATE3" && opcode != "UPDATE4")
+	if (opcode != "MOVE" && opcode != "UPDATE1A" && opcode != "UPDATE1B" && opcode != "UPDATE2A" && opcode != "UPDATE2B" && opcode != "UPDATE3" && opcode != "UPDATE4" && opcode != "UPDATE5" && opcode != "UPDATE6")
 	{
 		return;
 	}
@@ -773,6 +789,13 @@ static void HandleServerPacket(const std::string &msg)
 	if (opcode == "MOVE")
 	{
 		QueueMovement(playerId, playerUsername, fields);
+		return;
+	}
+
+	if (opcode == "UPDATE5" || opcode == "UPDATE6")
+	{
+		// Do not deduplicate/coalesce UPDATE6: each packet is a separate event.
+		QueuePvPUpdate(playerId, playerUsername, std::move(fields), opcode == "UPDATE6");
 		return;
 	}
 

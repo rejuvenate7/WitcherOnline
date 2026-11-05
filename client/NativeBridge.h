@@ -16,7 +16,9 @@ namespace wo_native
 		UsernameTaken = 6,
 		Kicked = 7,
 		Banned = 8,
-		NotWhitelisted = 9
+		NotWhitelisted = 9,
+		Update5 = 10,
+		Update6 = 11
 	};
 
 	struct InboundMessage
