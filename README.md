@@ -7,26 +7,24 @@
   </a>
 </div>
 
-**Witcher Online** is a mod that adds multiplayer to *The Witcher 3: Wild Hunt*, turning your single player experience into an MMO experience. Join servers to play with your friends, customize your character using [Custom Player Characters](https://www.nexusmods.com/witcher3/mods/5940) and relax in taverns using [Chill Out](https://www.nexusmods.com/witcher3/mods/6402). Play Gwent and join parties with other players. Chat with strangers and perform emotes to roleplay with other players. Complete quests alongside friends.
+**Witcher Online** is a mod that adds multiplayer to *The Witcher 3: Wild Hunt*, turning your single player experience into an co-op MMO experience. Join servers to play with your friends, customize your character using [Custom Player Characters](https://www.nexusmods.com/witcher3/mods/5940) and relax in taverns using [Chill Out](https://www.nexusmods.com/witcher3/mods/6402). Play Gwent and join parties with other players to play in co-op and synchronize enemies. Chat with strangers and perform emotes to roleplay with other players. Complete quests alongside friends.
 
 ## Getting started
 To play Witcher Online, go to the [nexus page](https://www.nexusmods.com/witcher3/mods/11590).
 
 For general information, go to the [Witcher Online Wiki](https://rejuvenate.gitbook.io/witcheronline).
 
-Special thanks to Werasik2aa for his [multiplayer implementation](https://github.com/werasik2aa/Witcher3-Multiplayer) which helped a lot.
-
 ## Features / Playguide
 
 Full movement, combat, and appearance sync with other players. Perform emotes and send chat to other players using the player menu or in-game console. Morph into various animals, ride horses and boats with other players.
+
+Play in parties to synchronize monsters/enemies, quest progression, time, weather, and dialog choices. Read the [playguide](https://rejuvenate.gitbook.io/witcheronline/general-information/playguide) for instructions on how to play in a party with another player.
 
 Sit down at tables and benches using Chill Out and change into any character in the game with Custom Player Characters.
 
 Play Gwent with other players, using the cards in your deck. Play Timed or Normal mode and place bets.
 
-Play in parties to synchronize time, weather, and dialog choices. NPC sync is **NOT** implemented.
-
-This mod is designed to turn *The Witcher 3* into an MMO experience, where you can see other players on the path.
+This mod is designed to turn *The Witcher 3* into a co-op MMO experience, where you can see other players on the path.
 
 [Features](https://rejuvenate.gitbook.io/witcheronline/general-information/features)
 
@@ -36,15 +34,33 @@ Join the public server to wander the world with lots of other players.
 
 ![MMO Experience](assets/mmo.gif)
 
+### Fight NPCs
+Every enemy/monster is synchronized between players in a party.
+
+![Chill Out](assets/monstersync.gif)
+
+### Complete Quests
+Play through the entire storyline from start to finish together.
+
+![Chill Out](assets/quest.gif)
+
+### PvP Arena
+Free for all PvP arena located in the Toussaint tournament grounds.
+
+![Chill Out](assets/ffa.gif)
+
+### 1v1 Duels
+Send PvP duel requests to players and change the modifiers of a duel.
+
+![Chill Out](assets/1v1.gif)
+
 ### Chill Out
 Sit down in taverns and other locations throughout the world.
 
 ![Chill Out](assets/chill.gif)
 
 ### Party System
-Join a party with other players to synchronize time, weather, and cutscene dialog choices.
-
-![Party System](assets/world.gif)
+Join a party with other players to synchronize enemies, quests, time, weather, and cutscene dialog choices.
 
 ![Party System 2](assets/party.gif)
 
@@ -91,12 +107,6 @@ Transform into an owl, crow, fox, or cat.
 
 ![Emotes](assets/emotes.gif)
 
-Since only other player locations are synced (not quest progress, NPCs, or the world state), everyone can use their own save file safely.
-
-You can still easily do a full playthrough with each other, just make the same dialog choices and complete quests at the same time as one another.
-
-[Playguide](https://rejuvenate.gitbook.io/witcheronline/general-information/playguide)
-
 ## Socials
 
 Join the Discord to report any bugs or issues you encounter with the mod.
@@ -109,5 +119,5 @@ Join the Discord to report any bugs or issues you encounter with the mod.
 
 ## Credits
 - [rejuvenate7](https://github.com/rejuvenate7) - Lead developer
-- [x4lva](https://github.com/x4lva) - Co-developer, Gwent sync
-- [mapledraws](https://github.com/maosmith) - Co-developer, PvP sync, Reverse-engineer guru, folder sync
+- [x4lva](https://github.com/x4lva) - Co-developer
+- [mapledraws](https://github.com/maosmith) - Co-developer
